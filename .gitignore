@@ -1,3 +1,6 @@
 *.pdf
-*.md
-*.js
+# GTFS source clone (605 MB); rebuild data with tools/build_timetable.py
+indianrailways-gtfs/
+# local working notes and scripts
+chart_status.md
+console_charts.js
