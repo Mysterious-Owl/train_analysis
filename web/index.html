@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Train chart planner</title>
+<meta name="claude:search" content="A train search tool for Indian Railways that lists every train between two stations on a date and predicts when each train's reservation chart comes out. Journeys show departure, duration and arrival, with seat availability and live chart status. A chart-watch timeline counts down to each chart, and a chart log records first-chart times. Similar to a railway journey planner or departure board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="band hero">
+  <div class="wrap">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect x="6" y="5" width="28" height="24" rx="6" fill="currentColor" opacity=".18"/><rect x="9" y="8" width="22" height="10" rx="2.5" fill="currentColor"/><circle cx="14" cy="23.5" r="2" fill="currentColor"/><circle cx="26" cy="23.5" r="2" fill="currentColor"/><path d="M12 29l-4 6M28 29l4 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <div>
+        <h1>Train chart planner</h1>
+        <p id="feedTag">Indian Railways timetable</p>
+      </div>
+    </div>
+
+    <form id="search" class="search" autocomplete="off">
+      <div class="route-fields">
+        <label class="fld">
+          <span>From</span>
+          <input id="from" list="stationList" placeholder="Station code or name" required>
+          <small class="hint" id="fromHint"></small>
+        </label>
+        <button type="button" class="swap" id="swap" title="Swap stations" aria-label="Swap stations">⇄</button>
+        <label class="fld">
+          <span>To</span>
+          <input id="to" list="stationList" placeholder="Station code or name" required>
+          <small class="hint" id="toHint"></small>
+        </label>
+        <label class="fld date">
+          <span>Leaving on</span>
+          <input id="date" type="date" required>
+          <small class="hint" id="dateHint"></small>
+        </label>
+        <button class="go" type="submit">Find trains</button>
+      </div>
+      <div class="opts">
+        <label class="opt"><span>After</span><input id="after" type="time" value="00:00"></label>
+        <label class="opt"><span>Window</span>
+          <select id="win"><option value="6">6 h</option><option value="12">12 h</option><option value="24" selected>24 h</option><option value="36">36 h</option><option value="48">48 h</option></select>
+        </label>
+        <label class="opt"><span>Arrive by</span><input id="by" type="datetime-local"></label>
+        <label class="opt" title="Any station this close counts, no train link needed"><span>Nearby by road</span>
+          <select id="near"><option value="0">Exact station</option><option value="5">5 km</option><option value="10">10 km</option><option value="20" selected>20 km</option><option value="35">35 km</option><option value="50">50 km</option></select>
+        </label>
+        <label class="opt" title="Major stations further away, linked by a direct train within this time"><span>Major stations by train</span>
+          <select id="reach"><option value="0">Off</option><option value="60">within 1 h</option><option value="120" selected>within 2 h</option><option value="180">within 3 h</option></select>
+        </label>
+        <label class="opt"><span>Via <small id="viaHint" class="bad-inline"></small></span><input id="via" list="stationList" placeholder="Any station" size="12"></label>
+        <label class="opt"><span>Change time</span>
+          <select id="conn"><option value="20-240">20 min – 4 h</option><option value="30-480" selected>30 min – 8 h</option><option value="60-720">1 – 12 h</option></select>
+        </label>
+        <label class="opt"><span>Class</span>
+          <select id="cls"><option>SL</option><option selected>3A</option><option>3E</option><option>2A</option><option>1A</option><option>CC</option><option>EC</option><option>2S</option></select>
+        </label>
+        <label class="opt"><span>Quota</span>
+          <select id="quota"><option value="GN" selected>General</option><option value="TQ">Tatkal</option><option value="LD">Ladies</option><option value="SS">Senior</option><option value="PT">Premium Tatkal</option></select>
+        </label>
+      </div>
+      <div class="nearby" id="nearbyBox" hidden></div>
+      <datalist id="stationList"></datalist>
+    </form>
+  </div>
+</header>
+
+<nav class="tabs band" aria-label="Sections">
+  <div class="wrap">
+    <button type="button" class="tab" data-tab="trains" aria-selected="true">Trains</button>
+    <button type="button" class="tab" data-tab="via" aria-selected="false">Via a change <span class="count-pill" id="viaPill"></span></button>
+    <button type="button" class="tab" data-tab="watch" aria-selected="false">Chart watch</button>
+    <button type="button" class="tab" data-tab="log" aria-selected="false">Chart log <span class="count-pill" id="logPill"></span></button>
+    <button type="button" class="tab" data-tab="help" aria-selected="false">How it works</button>
+    <span class="live-dot" id="liveDot" hidden title="Local server connected: live availability and charts are on">Live</span>
+  </div>
+</nav>
+
+<main class="band">
+  <div class="wrap">
+    <div id="banner" class="banner" hidden></div>
+
+    <div class="summary" id="summary"></div>
+
+    <!-- Trains -->
+    <section class="panel" data-panel="trains">
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="Sort">
+          <button type="button" data-sort="dep" aria-pressed="true">Departure</button>
+          <button type="button" data-sort="travel" aria-pressed="false">Fastest</button>
+          <button type="button" data-sort="arr" aria-pressed="false">Arrival</button>
+          <button type="button" data-sort="chart" aria-pressed="false">Chart time</button>
+        </div>
+        <input id="filterText" class="filter" type="search" placeholder="Filter trains">
+        <div class="live-actions" id="liveActions" hidden>
+          <button type="button" class="btn" id="seatsAll">Check all availability</button>
+          <button type="button" class="btn" id="huntAll" title="For every train: your ticket, nearby stations, origin/terminus tickets and split tickets">Seat hunt all</button>
+          <button type="button" class="btn" id="chartsAll">Fetch released charts</button>
+          <button type="button" class="btn" id="stopJob" hidden>Stop</button>
+        </div>
+        <span class="status" id="liveStatus"></span>
+      </div>
+      <p class="offline" id="offlineNote" hidden>To get live availability and charts, run <code>node tools/server.mjs</code> and open <a href="http://localhost:8787/">localhost:8787</a>.</p>
+      <div id="list" class="list"></div>
+    </section>
+
+    <!-- One-change journeys -->
+    <section class="panel" data-panel="via" hidden>
+      <p class="lede">Journeys that change trains once, from any station near your start to any station near your destination. Use these when the direct trains are full: each leg has its own seats and its own chart. Set a station in <b>Via</b> to change only there.</p>
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="Sort">
+          <button type="button" data-vsort="arr" aria-pressed="true">Arrival</button>
+          <button type="button" data-vsort="dep" aria-pressed="false">Departure</button>
+          <button type="button" data-vsort="travel" aria-pressed="false">Fastest</button>
+        </div>
+        <div class="live-actions" id="viaActions" hidden>
+          <button type="button" class="btn" id="viaSeats">Check seats on all legs</button>
+          <button type="button" class="btn" id="viaStop" hidden>Stop</button>
+        </div>
+        <span class="status" id="viaStatus"></span>
+      </div>
+      <div id="viaList" class="list"></div>
+    </section>
+
+    <!-- Chart watch -->
+    <section class="panel" data-panel="watch" hidden>
+      <p class="lede">Each train's first chart, in time order, for the trains in your search. Once a chart is out, unsold berths can be booked from it. Fetch it to see vacant berths.</p>
+      <div id="watch" class="watch"></div>
+    </section>
+
+    <!-- Chart log -->
+    <section class="panel" data-panel="log" hidden>
+      <div class="log-head">
+        <p class="lede">First-chart times seen on IRCTC charts. Predictions learn from these: the same train's chart usually comes out at about the same time before it reaches its charting station. Charts fetched live are added automatically.</p>
+        <details class="add">
+          <summary class="btn primary">Add a sighting</summary>
+          <form id="addForm" class="add-form" autocomplete="off">
+            <label class="opt"><span>Train no.</span><input id="aTrain" required pattern="\d{5}" placeholder="12628" inputmode="numeric"></label>
+            <label class="opt"><span>Boarding</span><input id="aBoard" list="stationList" required placeholder="GWL"></label>
+            <label class="opt"><span>Charting stn</span><input id="aChartStn" list="stationList" required placeholder="AGC"></label>
+            <label class="opt"><span>Journey date</span><input id="aJd" type="date" required></label>
+            <label class="opt"><span>First chart</span><input id="aChart" type="datetime-local" required></label>
+            <button class="btn primary" type="submit">Add</button>
+            <p class="err" id="addErr" hidden></p>
+            <p class="fine">Copy these from the blue bar at the top of an IRCTC chart. They're saved in this browser. Use Export to copy them into <code>web/data/chart_log.js</code>.</p>
+          </form>
+        </details>
+      </div>
+      <div class="toolbar">
+        <input id="logFilter" class="filter" type="search" placeholder="Filter by train or station">
+        <button type="button" class="btn" id="exportBtn">Export browser sightings</button>
+        <span class="status" id="logCount"></span>
+      </div>
+      <div class="scroll">
+        <table class="log stack">
+          <thead><tr><th>Train</th><th>Boarding</th><th>Charted at</th><th>Journey date</th><th>First chart</th><th>Gap</th><th></th></tr></thead>
+          <tbody id="logRows"></tbody>
+        </table>
+      </div>
+      <textarea id="exportBox" class="export" hidden readonly></textarea>
+    </section>
+
+    <!-- Help -->
+    <section class="panel help" data-panel="help" hidden>
+      <div class="steps">
+        <div><b>1 · Search</b><p>Pick two stations and a date. Nearby stations are included, so a search to Bhopal also finds Rani Kamalapati and Sant Hirdaram Nagar. Major stations a short train ride away (like Agra Cantt or Jhansi for Gwalior) are added too. Tap a station chip to leave it out, or a Via chip to keep only routes through that station.</p></div>
+        <div><b>2 · Watch</b><p>Chart watch lists each train's predicted first chart. Start checking a few minutes early, because times drift by up to about 20 minutes from day to day.</p></div>
+        <div><b>3 · Seat hunt</b><p>When your ticket is waitlisted, the same train often has seats under a different quota pool. Hunt checks nearby stations, a ticket from the train's origin or to its terminus, and two split tickets, and marks the best.</p></div>
+        <div><b>4 · Via a change</b><p>Lists journeys with one change of train, with seats and chart times for each leg. Pick a Via station to change only there.</p></div>
+        <div><b>5 · Book</b><p>Once a chart is out, unsold berths show as vacant. Fetch the chart to see which coaches have them, then book on IRCTC or ask the TTE.</p></div>
+      </div>
+      <h3>Where the numbers come from</h3>
+      <ul>
+        <li><b>Timetable</b>: from the <a href="https://github.com/Neo2308/indianrailways-gtfs">indianrailways-gtfs</a> feed (<span id="feedVer"></span>). Specials and recent changes may be missing, so confirm timings on NTES.</li>
+        <li><b>seen</b>: a prediction from logged charts. It's the median gap between the first chart and the train reaching its charting station, using any charting station at or before your boarding station.</li>
+        <li><b>est.</b>: a rule of thumb for trains with no sightings yet. If you board where the train starts, the 8-hour rule applies: the chart comes 8 hours before departure, or at 21:00 the night before for departures between 05:00 and 14:00. Otherwise it assumes your boarding station is the charting station, at about 9h45m before arrival. If the real charting station is earlier on the route, the chart comes earlier too.</li>
+        <li><b>live</b>: fetched from IRCTC's online charts through the local server. IRCTC often doesn't answer, so each request gets 2 seconds and is retried up to 8 times. Availability comes from trainchartvacancy.com.</li>
+        <li>The <b>Journey date</b> on a chart is the date the train leaves <i>your boarding station</i>, not its origin.</li>
+        <li>After charting, some trains don't sell tickets online for some segments, and only the TTE on board can book. Check the "TTE can book till / Online booking" line on each chart.</li>
+      </ul>
+      <p class="fine">The archived 15–16 Nov 2026 GWL → BPL page is in <code>archive/2026-11-gwl-bpl/</code>.</p>
+    </section>
+  </div>
+</main>
+
+<script src="data/timetable.js"></script>
+<script src="data/chart_log.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
