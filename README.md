@@ -29,7 +29,7 @@ The search keeps its settings in the URL, e.g. `index.html#from=GWL&to=BPL&date=
 
 | Path | What |
 |---|---|
-| `web/index.html`, `web/app.js`, `web/style.css` | The app |
+| `web/index.html`, `web/js/*.js`, `web/style.css` | The app (see [ARCHITECTURE.md](ARCHITECTURE.md)) |
 | `web/data/timetable.js` | Generated timetable (all trains and stops). Don't edit by hand |
 | `web/data/chart_log.js` | First-chart sightings. Add new ones here |
 | `tools/build_timetable.py` | Builds `timetable.js` from the GTFS feed |

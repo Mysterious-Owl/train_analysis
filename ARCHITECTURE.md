@@ -1,118 +1,70 @@
-# Architecture: current state and proposed clean design
+# Architecture
 
-Reviewed 20 Dec 2026. Data sources and their terms are in [SOURCES.md](SOURCES.md).
-
-## Current state
+How the app is put together: where data comes from, where it is stored and how it is reused. Data sources and their terms are in [SOURCES.md](SOURCES.md).
 
 ```
- Browser (web/app.js, ~1,450 lines)              Local server (tools/server.mjs)          Upstream
- ───────────────────────────────────             ───────────────────────────────          ────────
- timetable.js  (static, 3.8 MB)                  /api/health
- chart_log.js  (static, 20 sightings)            /api/stats
- localStorage: sightings, prefs                  /api/seats    ──cache 2 min, pacing──►   trainchartvacancy.com/api/seats.php
- memory: seats, charts, coaches, hunts,          /api/classes  ──cache 12 h (memory)──►   (same, asks for class FC)
-         classes, routes, recent, stats          /api/chart/train ──cache 60 s──►         irctc.co.in/online-charts/api/trainComposition
-                                                 /api/chart/coach ──cache 60 s──►         irctc.co.in/online-charts/api/coachComposition
-                                                 logs/tcv-YYYY-MM-DD.log (append)
+ Browser (web/)                                Local server (tools/)                         Upstream
+ ──────────────                                ─────────────────────                         ────────
+ data/timetable.js  (static, GTFS build)       server.mjs  /api/* routes
+ data/chart_log.js  (static sightings)           │
+ js/*.js            (the app, plain scripts)     ├─ seats()  pacing, cooldown on 429 ──────►  trainchartvacancy.com/api/seats.php
+                                                 ├─ irctc()  2 s timeout × 8 tries ───────►  irctc.co.in/online-charts/api/…
+                                                 │
+                                                 └─ store.mjs ──► data/app.db (SQLite, git-ignored)
+                                                                  logs/api-YYYY-MM-DD.log
+                                                 export ──► web/data/chart_log.js
 ```
 
-### Where data lives today
+Without the server (opening `web/index.html` directly, or GitHub Pages) the app still searches the timetable and predicts charts from `chart_log.js`; sightings added there are kept in the browser's localStorage.
 
-| Data | Where | Survives reload? | Survives server restart? | Shared across browsers? |
-|---|---|---|---|---|
-| Timetable (trains, stops, stations) | `web/data/timetable.js`, built from GTFS | yes | yes | yes (in repo) |
-| Chart sightings, curated | `web/data/chart_log.js` | yes | yes | yes (in repo) |
-| Chart sightings, fetched or added in app | browser `localStorage['trainChartPlanner.sightings']` | yes | yes | **no**, until exported by hand |
-| Search preferences | `localStorage['trainChartPlanner.prefs']` and the URL hash | yes | yes | no |
-| Seat availability answers | browser memory (`live.seats`, `live.routes`) and server memory (2 min) | **no** | **no** | no |
-| Full chart answers (vacant berths per coach, 2nd chart, next charting station) | browser memory, server memory (60 s) | **no** | **no** | no |
-| Berth-level coach answers | browser memory, server memory (60 s) | **no** | **no** | no |
-| Classes a train runs | browser memory, server memory (12 h) | **no** | **no** | no |
-| Recent-run chart lookups | browser memory (`live.recent`); the chart time itself goes to sightings | partly | partly | no |
-| trainchartvacancy call log | `logs/tcv-*.log` (git-ignored) | yes | yes | no |
-| IRCTC call log | none | — | — | — |
-| Rate-limit state and pacing | server memory | — | **no** | — |
+## Browser: `web/js/`
 
-### API calls
+Plain scripts loaded in order by `index.html` (no build step; they also work from `file://`). They share one global scope, so later files use what earlier ones define.
 
-| Our endpoint | Upstream call | Per | Retry / timeout | Cache | Logged |
-|---|---|---|---|---|---|
-| `GET /api/seats` | trainchartvacancy `seats.php` | train × from × to × date × class × quota | 2 tries, 10 s; pacing 0.6–6 s; cooldown on 429 | 2 min server; browser reuses any answer whose calendar covers the date | yes |
-| `GET /api/classes` | trainchartvacancy `seats.php` with class FC | train | as above | 12 h, memory | yes |
-| `POST /api/chart/train` | IRCTC `trainComposition` | train × boarding station × date | 8 tries × 2 s | 60 s | no |
-| `POST /api/chart/coach` | IRCTC `coachComposition` | train × station × date × coach | 8 tries × 2 s | 60 s | no |
-| `GET /api/stats`, `/api/health` | none | — | — | — | — |
-
-What triggers calls in the app:
-
-| Action | Calls |
+| File | What it does |
 |---|---|
-| Seats on a train | 1 class lookup (once per train) + 1 seat call per ticked class it runs |
-| Seat hunt | the above, plus about 6 options × classes not already available |
-| Fetch chart | 1 `trainComposition`; if not prepared, up to 3 more for recent runs |
-| Coach berths | 1 `coachComposition` per coach |
-| Bulk buttons | the same, one train at a time; seat checks only for your date and the next day |
+| `util.js` | Constants, `$`, text and time helpers. Time model: an "abs" time is minutes since 1970-01-01 00:00 IST; a run leaving its origin on day `o` is at `o * 1440 + t`. |
+| `data.js` | Indexes over `window.TIMETABLE`, running days, station lookup, nearby stations (by road and by train). |
+| `sightings.js` | Logged chart sightings (server store, or `chart_log.js` + localStorage) and the chart time prediction. |
+| `search.js` | Direct trains, one-change journeys, via suggestions. |
+| `live.js` | Calls to the local server, the rate-limit countdown, call stats. |
+| `seats.js` | Classes, the seat-check window (search date and the next day), ticket status, the seat hunt. |
+| `charts.js` | IRCTC charts, learning from a recent run, coach berths, vacancy. |
+| `form.js` | UI state, the search form and URL hash, running a search, nearby chips. |
+| `render.js` | Trains tab: summary, rows, train detail. |
+| `views.js` | Via, Chart watch and Chart log tabs; berth tables. |
+| `main.js` | Bulk jobs, tabs, event wiring, startup. |
 
-### Problems
+The browser keeps answers in memory for the session (`live.*`), and one seat answer covers every date in its calendar (`live.routes`). Everything durable is on the server.
 
-1. **Fetched data is thrown away.** Every chart and availability answer is lost on reload, apart from the first-chart time. We can't look back at how availability changed or what a chart had, and we pay for the same calls again.
-2. **Sightings are split three ways**: the repo file, each browser's storage, and manual Export/paste. A sighting found in one browser doesn't help another.
-3. **Two caches for the same thing.** The browser and the server both cache seat answers, with different rules.
-4. **Uneven treatment of the two sources.** trainchartvacancy has pacing, stats and a log; IRCTC has none.
-5. **One 1,450-line `app.js`** mixes timetable loading, search, prediction, the live API client, state and rendering.
+## Server: `tools/server.mjs` and `tools/store.mjs`
 
-## Proposed design
+Node 22.5+ (uses the built-in `node:sqlite`), no dependencies.
 
-```
- Browser                                   Local server                                    Upstream
- ───────                                   ────────────                                    ────────
- timetable.js (static)                     /api/* routes (thin)
- app split into modules:                     │
-   data.js     timetable + stations          ├─ services/seats.js    ─┐
-   search.js   direct, nearby, via, change   ├─ services/charts.js   ─┼─ upstream.js ──►  trainchartvacancy
-   predict.js  chart prediction              ├─ services/classes.js  ─┤   one wrapper:     IRCTC online-charts
-   api.js      calls /api, rate-limit UI     └─ services/sightings.js │   pacing, retry,
-   ui/*.js     rendering per tab                       │              │   cooldown, cache,
-                                                       ▼              │   log, stats
-                                              data/app.db (SQLite) ◄──┘
-                                              tables: sightings, seat_snapshots,
-                                                      chart_snapshots, coach_snapshots,
-                                                      train_classes, api_calls
-                                              export → web/data/chart_log.js (for the static site)
-```
+| Endpoint | Reuse rule | Upstream |
+|---|---|---|
+| `GET /api/seats` | A stored answer younger than 5 min whose calendar includes the date is returned without a call. If upstream fails, an answer up to 24 h old is returned marked `stale`. | trainchartvacancy |
+| `GET /api/classes` | Stored per train for 30 days. Learned from any "class not available" answer. | trainchartvacancy (asks for class FC) |
+| `POST /api/chart/train` | Latest stored chart: 60 s if prepared, 3 min if not yet; up to 24 h as a stale fallback. A prepared chart is also saved as a sighting. | IRCTC trainComposition |
+| `POST /api/chart/coach` | 60 s; 24 h stale fallback. | IRCTC coachComposition |
+| `GET/POST/DELETE /api/sightings` | The sightings table (seeded from `chart_log.js` at start). | none |
+| `POST /api/sightings/export` | Writes all sightings to `web/data/chart_log.js` for the static site. | none |
+| `GET /api/stats` | Calls today and in the last minute per source, rate-limit hits, pacing gap, stored row counts. | none |
 
-### One local database: `data/app.db`
+trainchartvacancy calls are paced (0.6 s gap, growing ×1.6 after each 429 up to 6 s, easing back on success) and wait out the `retryAfter` cooldown.
 
-SQLite through Node's built-in `node:sqlite`, so there are still no dependencies. The file is git-ignored.
+### `data/app.db`
 
-| Table | One row per | Main columns | Used for |
-|---|---|---|---|
-| `sightings` | train × boarding station × journey date | chart_station, first_chart_at, second_chart_at, source (repo / fetched / manual / recent-run) | predictions (replaces localStorage and the export step) |
-| `chart_snapshots` | each successful `trainComposition` | train, board, jdate, remote, next_remote, chart_one, chart_two, vacant_by_class (JSON), raw (JSON), fetched_at | history of vacancies after charting |
-| `coach_snapshots` | each `coachComposition` | train, board, jdate, coach, berths (JSON), fetched_at | berth detail later |
-| `seat_snapshots` | each date in each seat answer | train, from, to, class, quota, date, status, status_code, fetched_at | availability trends; reused instead of re-calling while fresh |
-| `train_classes` | train | classes (JSON), coaches, learned_at | no repeated class lookups after a restart |
-| `api_calls` | each upstream call | source, endpoint, params, http_status, ms, attempt, rate_limited, at | the counter, rate-limit analysis (replaces `logs/*.log`) |
+| Table | One row per | Used for |
+|---|---|---|
+| `api_calls` | upstream call (both sources) | stats, rate-limit analysis; also appended to `logs/api-*.log` |
+| `seat_answers` | train × from × to × class × quota × asked date (latest body) | serving seats again |
+| `seat_days` | each date in each seat answer, every time it is fetched | availability history |
+| `train_classes` | train | which classes to check |
+| `chart_snapshots` | each trainComposition answer | serving charts again, vacancy history |
+| `coach_snapshots` | each coachComposition answer | serving berths again |
+| `sightings` | train × boarding station × journey date | predictions; `origin` is `repo`, `fetched` or `manual` |
 
-### Server
+## Not yet done
 
-- **`upstream.js`**: one wrapper used for both sources, with per-source settings (pacing gap, concurrency, timeout, tries, cooldown on 429) and logging every attempt to `api_calls`. IRCTC gets the same stats and logging as trainchartvacancy.
-- **Caching happens only on the server**, from the database: a seat answer is fresh for 2 minutes, and any stored calendar row for the same train, stations and class answers other dates. The browser cache goes away.
-- **Sightings move to the server:** `GET/POST/DELETE /api/sightings`. Every fetched chart (including recent-run lookups) is written there automatically.
-- **Export:** `GET /api/sightings/export` writes `web/data/chart_log.js`, so the static GitHub Pages version still gets the sightings.
-- **`/api/stats`** covers both sources: calls today, in the last minute, rate-limit hits, and the current pacing gap.
-
-### Browser
-
-- Split `app.js` into the modules above. Same features, same look.
-- With the server running, sightings come from `/api/sightings`. Without it (static site), from `chart_log.js` plus localStorage, as today.
-- Keep only UI state in memory (open rows, tab, sort). Data comes from the server.
-
-### Migration order
-
-1. Add `data/app.db`, the `upstream.js` wrapper and the `api_calls` table, and log IRCTC calls too.
-2. Store chart, coach and seat snapshots and train classes, and serve the caches from them.
-3. Move sightings to the server, with a one-time import of this browser's localStorage and `chart_log.js`, and add the export.
-4. Split `app.js` into modules.
-
-Each step works on its own and can be committed separately.
+- Charting stations beyond `remote` / `nextRemote` from IRCTC: indiarailinfo.com refuses automated requests (403) and RailYatri doesn't show charting data, so there is no second source.
