@@ -4,3 +4,6 @@ indianrailways-gtfs/
 # local working notes and scripts
 chart_status.md
 console_charts.js
+logs/
+# local store of fetched data (tools/store.mjs)
+/data/
