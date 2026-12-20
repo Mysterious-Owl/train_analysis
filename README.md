@@ -12,10 +12,14 @@ Run `node tools/server.mjs` and open http://localhost:8787/. That turns on live 
   - *By train*: major stations (60+ trains stop there) further away that a direct train links within 1–3 h, e.g. MRA, DHO, VGLJ and AGC for GWL. Up to 8 per end.
 - **Via suggestions**: major stations the direct trains pass, about one per 70 km of route (4–12). Picking one keeps only trains through it, changes only there, and splits tickets there.
 - **Seat hunt** (live): for each train, checks your ticket plus nearby boarding/alighting stations, a ticket from the train's origin or to its terminus, the whole route, and split tickets at up to three stops in between (your Via first, then suggested vias, then the busiest). Each is a different quota pool; the best one is marked. "Seat hunt all" runs it for every train, one at a time.
+- **Classes**: tick the classes you want (all by default). With several ticked, each train is checked in the ticked classes it actually runs, learned from trainchartvacancy.com once per train; with one ticked, only that class is asked for. Trains without any of them say so.
+- **Seat checks for your date and the next day**: any date can be searched, but availability is fetched only for trains leaving on that date or the day after (a 36–48 h window shows the rest without seats). One answer covers about two weeks of dates, so another date for the same train, stations and class is shown without a new call.
+- **Rate limits**: if trainchartvacancy.com answers HTTP 429, its message is shown with a countdown, and seat checks pause and retry by themselves.
 - **Via a change**: journeys with one change of train, with each leg's seats and chart time. Set **Via** to change only at one station, and **Change time** for the allowed wait.
 - **Predict the first chart** for each train:
   - **seen**: based on the median gap in charts you've logged for that train, before it reaches its charting station.
   - **est.**: rule of thumb when a train has no sightings yet. If you board where the train starts, the chart comes 8h before departure, or at 21:00 the previous evening for departures between 05:00 and 14:00. Otherwise it's about 9h45m before your boarding station.
+- **Learn from a recent run**: when your date's chart isn't prepared yet, the app fetches the same train's chart from the same boarding station for the nearest run that should already be charted (tomorrow, today or yesterday, only on days it runs there). The first prepared chart is logged as a sighting, so the prediction switches from est. to seen with the real charting station. "Learn chart times" does this for every train that only has an estimate.
 - **Watch order**: sort by chart time to see which charts to check next.
 - **Chart log**: add sightings from IRCTC charts. They're saved in your browser; use **Export** to copy them into the repo.
 
