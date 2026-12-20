@@ -289,3 +289,31 @@ td { font-variant-numeric: tabular-nums; }
 .alt-note { color: var(--link); }
 .count-pill:empty { display: none; }
 .near-legend { margin: 0; }
+
+/* ---------- rate-limit notice ---------- */
+.rate-note { position: sticky; top: 56px; z-index: 4; margin-bottom: 18px; padding: 12px 16px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--red) 40%, var(--line)); background: color-mix(in srgb, var(--red) 8%, var(--bg)); font-size: 14px; }
+.rate-note blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--red); color: var(--ink); }
+.rate-note .rate-cd { font-weight: 600; color: var(--red); }
+.cd { font-variant-numeric: tabular-nums; }
+
+/* ---------- per-class seat chips ---------- */
+.chips { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.av i { font-style: normal; font-weight: 600; opacity: .75; }
+.cal .cal-k { font-size: 12px; min-width: 26px; align-self: center; }
+
+/* ---------- class checkboxes ---------- */
+.cls-opt { flex: 1 1 100%; }
+.cls-box { display: flex; flex-wrap: wrap; gap: 6px; }
+.cls-box label { position: relative; cursor: pointer; }
+.cls-box input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.cls-box span { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 14px; font-weight: 700; color: var(--muted); text-decoration: line-through; background: var(--bg); }
+.cls-box input:checked + span { color: var(--ink); text-decoration: none; background: var(--soft); border-color: color-mix(in srgb, var(--link) 45%, var(--line)); }
+.cls-box input:focus-visible + span { outline: 3px solid var(--link); outline-offset: 2px; }
+.link { border: 0; background: none; color: var(--link); font: inherit; font-weight: 600; cursor: pointer; padding: 0 4px; }
+
+.api-stats { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; cursor: help; }
+.api-stats + .live-dot { margin-left: 12px; }
+
+.recent { font-size: 14px; padding: 8px 10px; border-radius: 8px; background: var(--ok-soft); }
+.av small { font-weight: 500; opacity: .7; }
+.av.stale { border: 1px dashed currentColor; }
