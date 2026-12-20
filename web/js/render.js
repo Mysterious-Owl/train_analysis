@@ -285,5 +285,5 @@ function detailHtml(r) {
     else if (!any || seatState(r) === 'none') h += '<p><button type="button" class="btn small" data-act="seats">' + (any ? 'Retry' : 'Check availability') + '</button></p>';
     h += '</div>' + huntHtml(r);
   }
-  return h + '</div>';
+  return h + fullChartHtml(r) + '</div>';
 }

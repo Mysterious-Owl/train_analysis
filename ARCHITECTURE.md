@@ -29,10 +29,10 @@ Plain scripts loaded in order by `index.html` (no build step; they also work fro
 | `search.js` | Direct trains, one-change journeys, via suggestions. |
 | `live.js` | Calls to the local server, the rate-limit countdown, call stats. |
 | `seats.js` | Classes, the seat-check window (search date and the next day), ticket status, the seat hunt. |
-| `charts.js` | IRCTC charts, learning from a recent run, coach berths, vacancy. |
+| `charts.js` | IRCTC charts, learning from a recent run, coach berths, vacancy, the full chart (berth fit and hop plan). |
 | `form.js` | UI state, the search form and URL hash, running a search, nearby chips. |
 | `render.js` | Trains tab: summary, rows, train detail. |
-| `views.js` | Via, Chart watch and Chart log tabs; berth tables. |
+| `views.js` | Via, Chart watch and Chart log tabs; berth tables and the full chart view. |
 | `main.js` | Bulk jobs, tabs, event wiring, startup. |
 
 The browser keeps answers in memory for the session (`live.*`), and one seat answer covers every date in its calendar (`live.routes`). Everything durable is on the server.

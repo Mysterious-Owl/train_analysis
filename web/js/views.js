@@ -113,3 +113,67 @@ function refreshLog() {
     render();
   }
 }
+
+// Full train chart: berth map of every coach, with the berths free for your trip first.
+function fullChartHtml(r) {
+  var d = liveChart(r);
+  if (!live.on || !d || !d.cdd || !d.cdd.length) return '';
+  var k = legKey(r), f = live.full[k], trip = boardCode(r) + '→' + alightCode(r);
+  var h = '<section class="full-chart"><div class="fc-head"><h4>Full chart · ' + d.cdd.length + ' coaches</h4>';
+  if (!f) {
+    return h + '<button type="button" class="btn small" data-act="fullchart" title="Fetch every coach\'s berths from IRCTC (two at a time)">Load full chart</button></div>' +
+      '<p class="fine">Shows every berth and which ones are free for ' + trip + ', including berths free for only part of the way.</p></section>';
+  }
+  var fc = fullChart(r);
+  h += (f.loading ? '<span class="fine">Loading coaches… ' + f.done + ' of ' + f.total + '</span>'
+                  : '<button type="button" class="btn small" data-act="fullchart">Reload</button>') + '</div>';
+  h += '<div class="fc-legend">' + [['trip', 'free ' + trip], ['part', 'free for part of it'], ['other', 'free elsewhere on the route'], ['none', 'taken']]
+    .map(function (x) { return '<span><span class="b f-' + x[0] + '"></span> ' + x[1] + ' (' + fc.counts[x[0]] + ')</span>'; }).join('') + '</div>';
+  function list(xs, withFree) {
+    var by = {};
+    xs.forEach(function (x) { (by[x.cls] = by[x.cls] || []).push(x); });
+    return Object.keys(by).map(function (c) {
+      return '<p><b class="cal-k">' + esc(c) + '</b> ' + by[c].map(function (x) {
+        return '<span class="fc-seat" title="' + esc(x.fit.free.join(', ')) + '">' + esc(x.coach) + '-' + esc(berthName(x.b)) +
+          (withFree ? ' <small>' + esc(x.fit.free.join(', ')) + '</small>' : '') + '</span>';
+      }).join(' ') + '</p>';
+    }).join('');
+  }
+  if (fc.trip.length) h += '<h5>Free for your whole trip ' + trip + '</h5>' + list(fc.trip);
+  else if (!f.loading) {
+    h += '<p>No berth is free for the whole of ' + trip + ' in this chart.</p>';
+    if (fc.hops) {
+      var code = function (i) { return stations[r.t.stops[i]].code; };
+      h += '<h5>Hop plan · ' + fc.hops.length + ' berths, ' + (fc.hops.length - 1) + ' change' + (fc.hops.length > 2 ? 's' : '') + '</h5><ol class="hops">' + fc.hops.map(function (s) {
+        return '<li><b>' + code(s.from) + '→' + code(s.to) + '</b> <span class="fc-seat part">' + esc(s.x.coach) + '-' + esc(berthName(s.x.b)) + '</span> <span class="fine">' + esc(s.x.cls) + '</span></li>';
+      }).join('') + '</ol><p class="fine">Built from the chart\'s vacant stretches; the TTE allots them, so ask on board.</p>';
+    }
+  }
+  if (fc.part.length) {
+    // Group by the stretch of your trip each berth covers, longest stretch first.
+    var st = function (i) { return stations[r.t.stops[i]].code; }, groups = {};
+    fc.part.forEach(function (x) {
+      x.fit.cover.forEach(function (c) {
+        var g = groups[c[0] + '-' + c[1]] = groups[c[0] + '-' + c[1]] || { a: c[0], b: c[1], xs: [] };
+        g.xs.push(x);
+      });
+    });
+    var gl = Object.keys(groups).map(function (k) { return groups[k]; })
+      .sort(function (x, y) { return (y.b - y.a) - (x.b - x.a) || x.a - y.a; });
+    h += '<h5>Free for part of your trip</h5><p class="fine">Sit here for the stretch shown, then move to another berth (or ask the TTE). Longest stretches first.</p>' +
+      gl.map(function (g) {
+        var shown = g.xs.slice(0, 24);
+        return '<p class="fc-group"><b class="fc-st">' + st(g.a) + '→' + st(g.b) + '</b> ' + shown.map(function (x) {
+          return '<span class="fc-seat part" title="' + esc(x.cls + ' · free ' + x.fit.free.join(', ')) + '">' + esc(x.coach) + '-' + esc(berthName(x.b)) + '</span>';
+        }).join('') + (g.xs.length > shown.length ? '<span class="fine"> +' + (g.xs.length - shown.length) + ' more</span>' : '') + '</p>';
+      }).join('');
+  }
+  h += '<div class="fc-map">' + fc.coaches.map(function (row) {
+    var co = row.co;
+    var cells = row.state === 'done' ? row.berths.map(function (x) {
+      return '<span class="b f-' + x.fit.kind + '" title="' + esc(co.coachName + ' ' + berthName(x.b) + (x.fit.free.length ? ' · free ' + x.fit.free.join(', ') : ' · taken')) + '">' + x.b.berthNo + '</span>';
+    }).join('') : '<span class="fine">' + (row.state === 'loading' ? 'loading…' : row.state === 'error' ? esc(row.error) : 'waiting') + '</span>';
+    return '<div class="fc-coach"><div class="fc-name"><b>' + esc(co.coachName) + '</b><small>' + esc(co.classCode) + '</small></div><div class="fc-berths">' + cells + '</div></div>';
+  }).join('') + '</div>';
+  return h + '</section>';
+}

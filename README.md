@@ -20,8 +20,10 @@ Run `node tools/server.mjs` and open http://localhost:8787/. That turns on live 
   - **seen**: based on the median gap in charts you've logged for that train, before it reaches its charting station.
   - **est.**: rule of thumb when a train has no sightings yet. If you board where the train starts, the chart comes 8h before departure, or at 21:00 the previous evening for departures between 05:00 and 14:00. Otherwise it's about 9h45m before your boarding station.
 - **Learn from a recent run**: when your date's chart isn't prepared yet, the app fetches the same train's chart from the same boarding station for the nearest run that should already be charted (tomorrow, today or yesterday, only on days it runs there). The first prepared chart is logged as a sighting, so the prediction switches from est. to seen with the real charting station. "Learn chart times" does this for every train that only has an estimate.
+- **Full chart**: once a train's chart is out, **Load full chart** fetches every coach's berths and draws a berth map. It lists berths free for your whole trip, berths free for part of it (grouped by the stretch they cover), and a **hop plan**: the fewest berth changes that cover the trip from vacant stretches.
 - **Watch order**: sort by chart time to see which charts to check next.
-- **Chart log**: add sightings from IRCTC charts. They're saved in your browser; use **Export** to copy them into the repo.
+- **Chart log**: with the server running, sightings are stored in `data/app.db`, and every fetched chart is added automatically. **Export** writes them to `web/data/chart_log.js` for the static site. Without the server, sightings you add are saved in your browser.
+- **Stored data**: the server keeps every answer it fetches (seats, classes, charts, coaches) and logs every call in `data/app.db` and `logs/api-*.log`. Recent answers are reused without calling the sites again, and older ones are shown if a site doesn't answer. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 The search keeps its settings in the URL, e.g. `index.html#from=GWL&to=BPL&date=2026-12-21&after=16:00&win=12&near=10`.
 
@@ -53,4 +55,4 @@ Confirm timings on NTES before you rely on them.
 
 ## Adding chart sightings
 
-Open the train's chart at irctc.co.in/online-charts. Copy these from the blue bar at the top: train number, journey date, boarding station, charting station and first chart creation time. Add them through the app's **Add a sighting** form, then click **Export** and paste the lines into `web/data/chart_log.js`.
+Open the train's chart at irctc.co.in/online-charts. Copy these from the blue bar at the top: train number, journey date, boarding station, charting station and first chart creation time. Add them through the app's **Add a sighting** form. With the server running, **Export** writes them to `web/data/chart_log.js`; without it, **Export** gives lines to paste into that file.

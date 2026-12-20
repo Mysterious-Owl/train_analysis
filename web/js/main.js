@@ -46,6 +46,7 @@ function onAction(e) {
     else if (btn.dataset.act === 'hunt') hunt(r);
     else if (btn.dataset.act === 'recent') fetchRecent(r);
     else if (btn.dataset.act === 'chart') fetchChart(r);
+    else if (btn.dataset.act === 'fullchart') fetchFullChart(r);
     else if (btn.dataset.act === 'coach') fetchCoach(r, btn.dataset.coach, btn.dataset.cls);
     return;
   }

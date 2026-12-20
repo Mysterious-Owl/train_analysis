@@ -2,7 +2,7 @@
 'use strict';
 
 // ---------- live data (needs tools/server.mjs) ----------
-var live = { on: false, seats: {}, charts: {}, coaches: {}, hunts: {}, classes: {}, routes: {}, recent: {}, cool: { until: 0, message: '', hits: 0 }, stats: null, calls: null, stored: null };
+var live = { on: false, seats: {}, charts: {}, coaches: {}, hunts: {}, classes: {}, routes: {}, recent: {}, full: {}, cool: { until: 0, message: '', hits: 0 }, stats: null, calls: null, stored: null };
 
 function boardCode(r) { return stations[r.t.stops[r.p]].code; }
 function alightCode(r) { return stations[r.t.stops[r.q]].code; }
